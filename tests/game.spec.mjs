@@ -28,3 +28,26 @@ test('throw a piece of butter, pause and resume', async ({ page }, info) => {
   await expect(page.locator('section')).toBeHidden()
   expect(errors).toEqual([])
 })
+
+test('wait out a warning, then send one golden throw through the purple monster', async ({ page }) => {
+  // Drive the game clock so the same monster crosses the lane on every run.
+  await page.clock.install({ time: new Date('2026-01-01T12:00:00Z') })
+  await page.clock.pauseAt(new Date('2026-01-01T12:00:01Z'))
+  await page.goto(game)
+  const toss = async ms => {
+    await page.keyboard.press('Space')
+    await page.clock.runFor(ms)
+  }
+  await toss(480)
+  await expect(page.locator('#tip')).toHaveText('Monster in the way!')
+  await page.clock.runFor(480)
+  await expect(page.getByLabel('1 of 3 bites in a row')).toBeVisible()
+  await toss(1152)
+  await expect(page.getByLabel('2 of 3 bites in a row')).toBeVisible()
+  await toss(464)
+  await expect(page.locator('#tip')).toHaveText('Throw through monsters!')
+  await toss(480)
+  await expect(page.locator('#score')).toHaveText('4')
+  await expect(page.getByLabel('3 hearts left')).toBeVisible()
+  await expect(page.locator('#meter')).toBeHidden()
+})
