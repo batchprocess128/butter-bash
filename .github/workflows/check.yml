@@ -1,0 +1,23 @@
+name: Butter Bash checks
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    name: Butter Bash checks
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm run stage
+      - run: ./node_modules/.bin/wrangler deploy --config cloudflare/wrangler.jsonc --dry-run
+      - run: ./node_modules/.bin/playwright install --with-deps chromium webkit
+      - run: npm test

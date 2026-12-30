@@ -1,0 +1,7 @@
+# Keep the HTML identical on both hosts.
+/*
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+  Content-Security-Policy: frame-ancestors 'none'
+  Permissions-Policy: microphone=(), camera=(), geolocation=()
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
