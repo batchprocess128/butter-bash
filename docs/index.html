@@ -20,6 +20,9 @@ button:active{transform:translateY(3px);box-shadow:none}
 svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
 #lives{display:flex;gap:2px}#lives svg{width:clamp(20px,6vw,28px);height:auto}
 #tip{font-size:clamp(15px,3.9vw,19px);height:42px}
+#tip[data-kind=blocked]{background:#ffd3c8}
+#tip[data-kind=gold]{background:#ffda40}
+#meter{display:flex;gap:1px}#meter svg{width:19px;height:20px}
 section{position:absolute;inset:0;background:#38172b70;display:grid;place-items:center}
 article{background:#fff6d9;text-align:center;padding:26px 32px;border:4px solid;border-radius:30px;box-shadow:0 7px;width:min(340px,90vw)}
 h2{margin:0;font-size:35px;letter-spacing:-1px}p{font-size:19px;line-height:1.6;margin:14px 0 21px}
@@ -44,13 +47,15 @@ main.wide nav,main.wide footer{width:min(94%,calc(100% - 2 * max(env(safe-area-i
 <nav><div class="pill"><svg viewBox="0 0 24 24"><path fill="#ffc42b" d="M12 2l3.3 6.3 7 1-5.1 5 1.2 7L12 18l-6.4 3.3 1.2-7-5.1-5 7-1z"/></svg><span id="score"></span></div><div id="lives" hidden></div>
 <div class="tools"><button id="sound" aria-label="Mute sound"><svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3z" fill="#502333"/><path id="wave" d="M16 9q3 3 0 6m3-9q6 6 0 12"/></svg></button>
 <button id="pause" aria-label="Pause game" hidden><svg viewBox="0 0 24 24"><path stroke-width="5" d="M7 5v14M17 5v14"/></svg></button></div></nav>
-<footer><div id="tip" class="pill">Swipe up from the butter!</div></footer>
+<footer><div id="tip" class="pill"><span id="meter" hidden></span><span id="hint">Swipe up from the butter!</span></div></footer>
 <section hidden><article><h2></h2><p></p><button id="again">Play again</button></article></section>
 </main>
 <script>
 const $=s=>document.querySelector(s),cv=$('canvas'),c=cv.getContext('2d'),ink='#502333',cream='#fff8dd',sin=Math.sin,cos=Math.cos,pi=Math.PI,clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 let W,H,S,D,B,T,edge,wide,lastW,lastH,t=0,clock=0,mode='ready',best=0,score=0,life=3,size=1,drag=null,shot=null,puffs=[],message='',until=0,chew=0,stolen=-1,sound=true,ac,keyboard=0;
 try{best=+localStorage.butterBashBest||0}catch{}
+const flight=.41,goal=3
+let streak=0,keys=false,blocked=false
 function resize(){
  const w=cv.clientWidth,h=cv.clientHeight
  if(!w||!h||(w===lastW&&h===lastH))return
@@ -72,7 +77,7 @@ function resize(){
  edge=T+74
  main.style.setProperty('--w',Math.max(352,485*S)+'px')
  // Store the flight in board coordinates so a resize cannot eat the toss.
- if(shot){shot.y=B-15+(T-B+15)*shot.age/.41;shot.vy=(T-B+15)/.41}
+ if(shot){shot.y=B-15+(T-B+15)*shot.age/flight;shot.vy=(T-B+15)/flight}
  if(drag){drag=null;hud()}
  if(mode==='paused'||mode==='over')render()
 }
@@ -151,9 +156,22 @@ function toast(){
  path('M-16 -13Q-15 -1 -6 -3Q1 -3 0 -14Z','white',null)
  }end()
 }
-function monsters(){
- 
- return [0,1].map(i=>({x:Math.min(149,W/2-51)*sin((i?2.16:.95)+clock*(i?1.43:1.18))*(i?-1:1),y:T+(B-T)*(i?.657:.39)+4*sin(t*5+i),i}))
+function speed(){return 1+Math.min(.88,score*.05)}
+function monsters(ahead=0){
+ const phase=clock+ahead*speed()
+ return [0,1].map(i=>({x:Math.min(149,W/2-51)*sin((i?2.16:.95)+phase*(i?1.43:1.18))*(i?-1:1),y:T+(B-T)*(i?.657:.39)+4*sin((t+ahead)*5+i),i}))
+}
+function blocker(x,y,ahead=0){
+ return monsters(ahead).find(m=>Math.hypot(x-m.x,(y-m.y)*1.14)<43)
+}
+// Look ahead along the dotted line. The monsters keep moving while the butter flies.
+function warning(x,target){
+ if(streak===goal)return null
+ for(let n=1;n<32;n++){
+ const u=n/32,px=x+(target-x)*u,py=B-15+(T-B+15)*u
+ if(blocker(px,py,flight*u))return {x:px,y:py}
+ }
+ return null
 }
 function monster({x,y,i}){
  let f=i?'#b88afa':'#ff8066',sh=i?'#8859c6':'#e24b56',light=i?'#e6c6ff':'#ffc798'
@@ -173,19 +191,28 @@ function monster({x,y,i}){
  else{path('M-20 7Q0 4 20 7Q17 25 0 24Q-16 25 -20 7Z',ink);path('M-16 8l5 9 5-9M6 8l5 9 5-9','white',null);oval(0,20,8,3,'#ff778a')}
  end()
 }
-function butter(x,y,w,h){
+function sparkle(x,y,k){
+ at(x,y,0,k);path('M0 -13Q1 -2 10 0Q1 2 0 13Q-1 2 -10 0Q-1 -2 0 -13Z','#fffde1','#a64c13',2);end()
+}
+function butter(x,y,w,h,gold=false){
  at(x,y)
+ if(gold){
+ rect(-w/2-5,-h/2-13,w+18,h+18,12,'#ffcc23',cream,5)
+ sparkle(-w/2-12,-h/2,.9+.2*sin(t*6))
+ sparkle(w/2+16,-h/2-8,1-.2*sin(t*6))
+ }
  rect(-w/2,-h/2,w,h,7,'#ffbd22',ink,4)
  rect(-w/2+2,-h/2+2,w-4,h*.7,5,'#ffde39')
  path('M'+(-w/2)+' '+(-h/2+4)+'l12 -14q2 -3 8 -3h'+(w-22)+'q7 1 3 9l-8 12Z','#fff28c',ink,3)
  rect(-w/2+7,-h/2+9,w*.29,5,3,'#fff38e')
+ if(gold){at(0,0,0,Math.min(1.5,h/34));path('M0 -13L4 -5L13 -4L6 2L8 11L0 7L-8 11L-6 2L-13 -4L-4 -5Z',cream,ink,2.5);end()}
  end()
 }
 function plate(){
  oval(0,B+39,144,31,'#90364c44');oval(0,B+32,144,33,'#60b6c7',ink,4);oval(0,B+25,145,33,'#fffdf0',ink,4);oval(0,B+24,117,22,'#cfeee4','#65bdc4',3)
  let w=94+size*95,h=30+size*24
- butter(0,B+29-h/2,w,h)
- let x=drag?drag.x:keyboard||w/2-39
+ butter(0,B+29-h/2,w,h,streak===goal&&!shot)
+ let x=drag?drag.x:keys?keyboard:w/2-39
  at(clamp(x,-w/2+14,w/2-14),B+28-h)
  c.setLineDash([5,6]);path('M12 -13L0 2V'+h,null,'#ad6028',3);end()
  if(!drag&&!shot&&mode==='ready'){
@@ -202,21 +229,43 @@ function aim(){
 function render(){
  c.setTransform(S*D,0,0,S*D,cv.width/2,0);c.lineCap=c.lineJoin='round'
  kitchen();title();toast();monsters().forEach(monster);plate()
- if(drag){
- for(let n=1;n<14;n++)oval(drag.x+(aim()-drag.x)*n/14,B-15+(T-B+15)*n/14,4,4,cream,ink,1.5)
- butter(drag.x,B-29,37,29)
+ if(drag||(keys&&can())){
+ const x=drag?drag.x:keyboard,target=drag?aim():toastX(),risk=warning(x,target)
+ for(let n=1;n<14;n++)oval(x+(target-x)*n/14,B-15+(T-B+15)*n/14,4,4,risk?'#ff8c78':cream,ink,1.5)
+ butter(x,B-29,37,29,streak===goal)
+ if(risk){
+ oval(risk.x,risk.y,15,15,'#d33147',cream,3)
+ label('!',risk.x,risk.y+1,23,cream,null)
  }
- if(shot){for(let n=1;n<6;n++)oval(shot.x-shot.vx*n*.015,shot.y-shot.vy*n*.015,10-n,10-n,'#fff9c6aa')
- at(shot.x,shot.y,shot.age*12);butter(0,0,36,30);end()}
+ if(blocked!==!!risk)hint(!!risk)
+ }
+ if(shot){for(let n=1;n<6;n++)oval(shot.x-shot.vx*n*.015,shot.y-shot.vy*n*.015,10-n,10-n,shot.gold?'#ffdc35':'#fff9c6aa')
+ at(shot.x,shot.y,shot.age*12);butter(0,0,36,30,shot.gold);end()}
  for(let p of puffs){at(p.x,p.y,p.life*9);rect(-4,-5,8,11,2,p.col);end()}
  if(t<until){at(0,T+75-(.72-(until-t))*21);label(message,0,0,26,cream,ink,7);end()}
+}
+function normalHint(){
+ if(drag)return streak===goal?'Throw through monsters!':'Release to throw!'
+ if(mode==='ready')return 'Swipe up from the butter!'
+ if(streak===goal)return 'Throw through monsters!'
+ if(streak)return 'Golden butter'
+ return score?'Best '+best+'  ·  Dodge the monsters!':'Aim for the mouth!'
+}
+function hint(risk=false){
+ blocked=risk
+ $('#hint').textContent=blocked?'Monster in the way!':normalHint()
+ $('#tip').dataset.kind=blocked?'blocked':streak===goal?'gold':''
+ $('#meter').hidden=!streak||!!drag||blocked
 }
 function hud(){
  $('#score').textContent=mode==='ready'?'Best '+best:score
  $('#lives').hidden=$('#pause').hidden=mode==='ready'
  $('#lives').setAttribute('aria-label',life+' hearts left')
  $('#lives').innerHTML=[0,1,2].map(i=>'<svg viewBox="0 0 28 26"><path fill="'+(i<life?'#ff596a':'#c6baba')+'" d="M14 24C-12 8 8 -6 14 6C20 -6 40 8 14 24Z"/></svg>').join('')
- $('#tip').textContent=drag?'Release to throw!':mode==='ready'?'Swipe up from the butter!':score?'Best '+best+'  ·  Dodge the monsters!':'Aim for the mouth!'
+ const meter=$('#meter')
+ meter.setAttribute('aria-label',streak+' of '+goal+' bites in a row')
+ meter.innerHTML=Array.from({length:goal},(_,i)=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="'+(i<streak?'#ffb51b':'#fff')+'" d="M12 2l3.3 6.3 7 1-5.1 5 1.2 7L12 18l-6.4 3.3 1.2-7-5.1-5 7-1z"/></svg>').join('')
+ hint()
 }
 function fx(a,b,len){
  if(!sound)return
@@ -225,10 +274,14 @@ function fx(a,b,len){
 }
 function resolve(i){
  let good=i===-1;stolen=i
- if(good){score++;chew=t+.32;message=['YUM!','NOM NOM!','BUTTER BASH!'][score%3]+' +1';fx(420,1250,.21)
+ streak=good&&!shot.gold?streak+1:0
+ if(good){
+ score++;chew=t+.32
+ const cheer=streak===goal?'GOLDEN BUTTER!':shot.gold?'GOLDEN BITE!':['YUM!','NOM NOM!','BUTTER BASH!'][score%3]
+ message=cheer+' +1';fx(420+streak*60,1250+streak*230,.21)
  best=Math.max(best,score);try{localStorage.butterBashBest=best}catch{}}
  else{life--;message=i===-2?'Oops!':'Stolen!';fx(240,64,.29)}
- until=t+.72
+ until=t+(life ? .72 : .22)
  for(let j=0;j<22;j++)puffs.push({x:shot.x,y:shot.y,vx:Math.random()*360-180,vy:-Math.random()*300,life:.44+Math.random()*.3,col:['#ffcf23','#fff8b1','#ff6f63','#82edcb'][j%4]})
  shot=null;hud()
  if(life===0)mode='ending'
@@ -236,19 +289,19 @@ function resolve(i){
 function step(dt){
  if(mode==='paused'||mode==='over')return
  t+=dt;size=Math.min(1,size+dt*.57)
- if(mode==='playing')clock+=dt*(1+Math.min(.88,score*.05))
+ if(mode==='playing')clock+=dt*speed()
  if(mode==='ending'&&t>=until)overlay('over')
  for(let p of puffs){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=640*dt}
  puffs=puffs.filter(p=>p.life>0)
  if(!shot)return
  shot.age+=dt;shot.x+=shot.vx*dt;shot.y+=shot.vy*dt
- for(let m of monsters())if(Math.hypot(shot.x-m.x,(shot.y-m.y)*1.14)<43)return resolve(m.i)
+ const hit=!shot.gold&&blocker(shot.x,shot.y)
+ if(hit)return resolve(hit.i)
  if(shot.y<=T+7)resolve(Math.abs(shot.x-toastX())<45?-1:-2)
 }
 function launch(x,target){
  if(mode==='ready')mode='playing'
- let duration=.41
- shot={x,y:B-15,vx:(target-x)/duration,vy:(T-B+15)/duration,age:0};size=Math.max(0,size-.55);drag=null;fx(160,680,.105);hud()
+ shot={x,y:B-15,vx:(target-x)/flight,vy:(T-B+15)/flight,age:0,gold:streak===goal};size=Math.max(0,size-.55);drag=null;fx(160,680,.105);hud()
 }
 function point(e){let r=cv.getBoundingClientRect();return [(e.clientX-r.left-r.width/2)/S,(e.clientY-r.top)/S]}
 function can(){return !shot&&!drag&&['ready','playing'].includes(mode)}
@@ -256,14 +309,14 @@ cv.onpointerdown=e=>{
  if(!can()||e.button!==0)return
  let [x,y]=point(e)
  if(Math.abs(y-B)>92||Math.abs(x)>145)return
- cv.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:clamp(x,-(38+size*46),38+size*46),startX:x,y,u:x,v:y};hud();fx(640,220,.06)
+ keys=false;cv.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:clamp(x,-(38+size*46),38+size*46),startX:x,y,u:x,v:y};hud();fx(640,220,.06)
 }
 cv.onpointermove=e=>{if(drag?.id===e.pointerId)[drag.u,drag.v]=point(e)}
 cv.onpointerup=e=>{
  if(drag?.id!==e.pointerId)return
  ;[drag.u,drag.v]=point(e)
  if(drag.y-drag.v>clamp(16/S,12,26))launch(drag.x,aim())
- else{drag=null;hud();$('#tip').textContent='Flick up toward the mouth!'}
+ else{drag=null;hud();if(!streak)$('#hint').textContent='Flick up toward the mouth!'}
 }
 cv.onpointercancel=cv.onlostpointercapture=e=>{
  if(drag?.id===e.pointerId){drag=null;hud()}
@@ -271,12 +324,12 @@ cv.onpointercancel=cv.onlostpointercapture=e=>{
 cv.oncontextmenu=e=>e.preventDefault()
 function overlay(state){
  mode=state;drag=null;let over=state==='over';$('section').hidden=false;$('h2').textContent=over?'Butter’s gone!':'Paused'
- $('p').textContent=over?'Toast ate '+score+' '+(score===1?'piece':'pieces')+'! Best '+best+'.':'Swipe butter past the monsters and into the mouth.'
+ $('p').textContent=over?'Toast ate '+score+' '+(score===1?'piece':'pieces')+'! Best '+best+'.':'Aim for the mouth. Wait for the red warning to clear. Three bites in a row earn one golden throw through monsters!'
  $('#again').textContent=over?'Play again':'Resume';$('#again').focus()
 }
 $('#again').onclick=()=>{
  $('section').hidden=true
- if(mode==='over'){score=clock=keyboard=0;life=3;size=1;mode='ready';puffs=[]}else mode='playing'
+ if(mode==='over'){score=clock=keyboard=streak=until=chew=0;keys=false;life=3;size=1;mode='ready';puffs=[]}else mode='playing'
  hud()
 }
 $('#pause').onclick=()=>{if(mode==='playing')overlay('paused')}
@@ -285,6 +338,7 @@ $('#sound').onclick=()=>{sound=!sound;$('#wave').setAttribute('d',sound?'M16 9q3
 window.onkeydown=e=>{
  if(e.key==='Escape'&&mode==='playing')overlay('paused')
  if(!can()||e.repeat)return
+ if(['ArrowLeft','ArrowRight','ArrowUp'].includes(e.key)||e.code==='Space')keys=true
  if(e.key==='ArrowLeft'||e.key==='ArrowRight')keyboard=clamp(keyboard+(e.key==='ArrowLeft'?-35:35),-75,75)
  if((e.code==='Space'||e.key==='ArrowUp')&&e.target.tagName!=='BUTTON'){e.preventDefault();launch(keyboard,toastX())}
 }

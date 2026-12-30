@@ -7,6 +7,10 @@ Flick a piece of butter into the toast’s mouth. Two hungry monsters want to st
 - **Touch or mouse** — Swipe up from the butter. Angle your throw to dodge the monsters.
 - **Keyboard** — Aim with the left and right arrows. Press Space or ↑ to throw. Escape pauses the game.
 
+Watch the dotted line as you aim. A red exclamation mark means a monster could catch the butter. Wait for a gap or try a different angle.
+
+Land three bites in a row to fill the stars. Your next throw is **golden butter** and can fly straight through both monsters. You still have to aim for the mouth! Take your time. The stars never expire while you wait.
+
 Open either link on a phone, tablet or computer. Your best score stays in that browser at that address. You can also download [the complete game](docs/index.html) and play offline.
 
 ## Make a change
