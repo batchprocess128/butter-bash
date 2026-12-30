@@ -1,0 +1,9 @@
+node_modules/
+cloudflare/site/
+.wrangler/
+.env*
+.dev.vars*
+*.log
+.DS_Store
+test-results/
+playwright-report/

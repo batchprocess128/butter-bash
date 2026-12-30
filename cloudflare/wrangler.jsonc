@@ -1,0 +1,7 @@
+// The custom domain stays attached in the dashboard. No DNS permissions needed.
+{
+  "name": "butter-bash",
+  "compatibility_date": "2026-12-29",
+  "send_metrics": false,
+  "assets": { "directory": "./site" }
+}
